@@ -41,15 +41,22 @@ export default function ParticipantSeat({ participant, isCurrentUser, roomStatus
       <div
         className={`
           rounded-lg border-2 flex items-center justify-center
-          text-sm font-bold transition-all duration-300
+          font-black transition-all duration-300
           ${cardStyle.className}
         `}
         style={{ width: '2.25rem', height: '3.25rem' }}
       >
         {isVoting && hasVoted ? (
           <span className="text-white/80 text-base">✓</span>
+        ) : isRevealed && hasVoted ? (
+          <span
+            className="text-emerald-900 leading-none select-none"
+            style={{ fontSize: participant.vote && participant.vote.length > 2 ? '0.75rem' : '1.1rem' }}
+          >
+            {participant.vote}
+          </span>
         ) : (
-          cardStyle.text
+          <span className="text-white/20 text-base">·</span>
         )}
       </div>
 
