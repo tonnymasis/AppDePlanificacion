@@ -25,16 +25,16 @@ export default function ControlPanel({
     return (
       <div className="text-center pointer-events-none">
         {roomStatus === 'waiting' && (
-          <p className="text-emerald-700/70 text-xs font-medium bg-black/30 px-3 py-1.5 rounded-full backdrop-blur-sm">
+          <p className="text-slate-300 text-xs font-medium bg-slate-950/40 px-3 py-1.5 rounded-full backdrop-blur-sm">
             Esperando al moderador…
           </p>
         )}
         {roomStatus === 'voting' && (
-          <div className="flex flex-col items-center gap-0.5 bg-black/30 px-4 py-2 rounded-full backdrop-blur-sm">
-            <p className="text-emerald-300 text-base font-bold leading-none">
-              {votedCount}<span className="text-emerald-600/70 font-normal text-sm">/{totalCount}</span>
+          <div className="flex flex-col items-center gap-0.5 bg-slate-950/40 px-4 py-2 rounded-full backdrop-blur-sm">
+            <p className="text-slate-100 text-base font-bold leading-none">
+              {votedCount}<span className="text-slate-400 font-normal text-sm">/{totalCount}</span>
             </p>
-            <p className="text-emerald-600/60 text-xs">votos</p>
+            <p className="text-slate-400 text-xs">votos</p>
           </div>
         )}
       </div>
@@ -47,7 +47,7 @@ export default function ControlPanel({
         <button
           onClick={onStartVoting}
           disabled={totalCount === 0}
-          className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:from-gray-700 disabled:to-gray-700 disabled:text-gray-500 text-white font-bold px-6 py-2.5 rounded-2xl shadow-xl shadow-emerald-900/50 transition-all hover:scale-105 hover:shadow-emerald-800/60 active:scale-95 text-sm whitespace-nowrap border border-emerald-400/20"
+          className="rounded-xl bg-emerald-500 px-6 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-black/20 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-600 disabled:text-slate-300"
         >
           🃏 Iniciar votación
         </button>
@@ -55,9 +55,9 @@ export default function ControlPanel({
 
       {roomStatus === 'voting' && (
         <>
-          <div className="text-center bg-black/30 backdrop-blur-sm px-4 py-1.5 rounded-full mb-0.5">
-            <span className="text-emerald-300 text-lg font-bold">{votedCount}</span>
-            <span className="text-emerald-600/60 text-sm">/{totalCount}</span>
+          <div className="text-center bg-slate-950/40 backdrop-blur-sm px-4 py-1.5 rounded-full mb-0.5">
+            <span className="text-slate-100 text-lg font-bold">{votedCount}</span>
+            <span className="text-slate-400 text-sm">/{totalCount}</span>
             {allVoted && (
               <p className="text-emerald-400 text-xs mt-0.5">¡Todos votaron!</p>
             )}
@@ -65,11 +65,10 @@ export default function ControlPanel({
           <button
             onClick={onReveal}
             className={`
-              font-bold px-6 py-2.5 rounded-2xl shadow-xl transition-all text-sm whitespace-nowrap
-              hover:scale-105 active:scale-95 border
+              font-bold px-6 py-3 rounded-xl shadow-lg shadow-black/20 transition-colors text-sm whitespace-nowrap border
               ${allVoted
-                ? 'bg-gradient-to-r from-yellow-400 to-amber-400 hover:from-yellow-300 hover:to-amber-300 text-gray-900 shadow-yellow-700/40 border-yellow-300/30 animate-pulse'
-                : 'bg-white/10 hover:bg-white/20 text-white border-white/10 shadow-black/30'
+                ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-400/30'
+                : 'bg-slate-700 hover:bg-slate-600 text-white border-white/10'
               }
             `}
           >
@@ -81,7 +80,7 @@ export default function ControlPanel({
       {roomStatus === 'revealed' && (
         <button
           onClick={onReset}
-          className="bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-400 hover:to-cyan-400 text-white font-bold px-6 py-2.5 rounded-2xl shadow-xl shadow-blue-900/40 transition-all hover:scale-105 active:scale-95 text-sm whitespace-nowrap border border-blue-400/20"
+          className="rounded-xl border border-white/15 bg-slate-700 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-black/20 transition-colors hover:bg-slate-600"
         >
           🔄 Nueva votación
         </button>

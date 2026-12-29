@@ -4,9 +4,10 @@ interface Props {
   participant: Participant
   isCurrentUser: boolean
   roomStatus: RoomStatus
+  grouped?: boolean
 }
 
-export default function ParticipantSeat({ participant, isCurrentUser, roomStatus }: Props) {
+export default function ParticipantSeat({ participant, isCurrentUser, roomStatus, grouped = false }: Props) {
   const hasVoted = participant.vote !== null && participant.vote !== ''
   const isRevealed = roomStatus === 'revealed'
   const isVoting = roomStatus === 'voting'
@@ -15,25 +16,25 @@ export default function ParticipantSeat({ participant, isCurrentUser, roomStatus
   const cardStyle = (() => {
     if (isRevealed && hasVoted) {
       return {
-        className: 'bg-gradient-to-br from-white to-emerald-50 text-emerald-900 border-emerald-300 shadow-emerald-400/40 shadow-xl scale-110',
+        className: 'bg-slate-100 text-slate-800 border-white shadow-lg shadow-black/20 scale-110',
         text: participant.vote,
       }
     }
     if (isVoting && hasVoted) {
       return {
-        className: 'bg-gradient-to-br from-emerald-500 to-teal-600 border-emerald-400/60 text-transparent shadow-emerald-700/30 shadow-md',
+        className: 'bg-emerald-700 border-emerald-400/40 text-transparent shadow-md shadow-black/20',
         text: '✓',
       }
     }
     return {
-      className: 'bg-white/5 border-white/10 text-white/20',
+      className: 'bg-slate-900/70 border-white/15 text-slate-500',
       text: '·',
     }
   })()
 
   return (
     <div
-      className={`flex flex-col items-center gap-1.5 transition-all duration-300 ${
+      className={`flex min-w-0 flex-col items-center gap-1.5 transition-all duration-300 ${
         isCurrentUser ? 'scale-110' : ''
       }`}
     >
@@ -50,24 +51,25 @@ export default function ParticipantSeat({ participant, isCurrentUser, roomStatus
           <span className="text-white/80 text-base">✓</span>
         ) : isRevealed && hasVoted ? (
           <span
-            className="text-emerald-900 leading-none select-none"
+            className="text-slate-800 leading-none select-none"
             style={{ fontSize: participant.vote && participant.vote.length > 2 ? '0.75rem' : '1.1rem' }}
           >
             {participant.vote}
           </span>
         ) : (
-          <span className="text-white/20 text-base">·</span>
+          <span className="text-slate-500 text-base">·</span>
         )}
       </div>
 
       {/* Name badge */}
       <div
         className={`
-          text-xs font-semibold px-2 py-0.5 rounded-full max-w-[88px] truncate
+          text-xs font-semibold px-2 py-0.5 rounded-full truncate
           text-center leading-tight transition-all
+          ${grouped ? 'max-w-full' : 'max-w-[88px]'}
           ${isCurrentUser
-            ? 'bg-gradient-to-r from-emerald-500/80 to-teal-500/80 text-white ring-1 ring-emerald-300/50 shadow-sm'
-            : 'bg-white/10 text-white/70 border border-white/10'
+            ? 'bg-slate-700 text-white ring-1 ring-emerald-400/50 shadow-sm'
+            : 'bg-slate-800 text-slate-300 border border-white/10'
           }
         `}
         title={participant.name}

@@ -1,54 +1,29 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
-import { useRoom } from '../hooks/useRoom'
-import { useParticipants } from '../hooks/useParticipants'
+import { api } from '../lib/api'
+import { useRoomSession } from '../hooks/useRoomSession'
 import PokerTable from '../components/PokerTable'
+import ParticipantSeat from '../components/ParticipantSeat'
 import VotingCards from '../components/VotingCards'
 import ControlPanel from '../components/ControlPanel'
 import ResultsPanel from '../components/ResultsPanel'
 import type { Participant } from '../types'
 
 export default function Room() {
-  const { roomCode } = useParams<{ roomCode: string }>()
+  const { roomCode: code } = useParams<{ roomCode: string }>()
+  const roomCode = (code ?? '').toUpperCase()
   const navigate = useNavigate()
 
-  // The stored participant ID for this session
-  const [participantId, setParticipantId] = useState<string | null>(null)
-  const [checkingSession, setCheckingSession] = useState(true)
-
-  // Join form (shown when not yet a participant)
   const [joinName, setJoinName] = useState('')
   const [joiningLoading, setJoiningLoading] = useState(false)
   const [joinError, setJoinError] = useState('')
+  const [actionError, setActionError] = useState('')
 
-  const { room, loading: roomLoading, error: roomError, updateRoomStatus } = useRoom(roomCode!)
-  const { participants, submitVote, resetVotes } = useParticipants(room?.id)
+  const { room, participants, participantId, token, loading: roomLoading, error: roomError, connected, join, leave } = useRoomSession(roomCode)
 
   // Derive current participant reactively from participants list
   const currentParticipant: Participant | null =
     participants.find((p) => p.id === participantId) ?? null
-
-  // On room load, check if we already have a participant in sessionStorage
-  useEffect(() => {
-    if (roomLoading || !room) return
-
-    const storedId = sessionStorage.getItem(`participant_${roomCode}`)
-    if (!storedId) {
-      setCheckingSession(false)
-      return
-    }
-
-    supabase
-      .from('participants')
-      .select('id')
-      .eq('id', storedId)
-      .single()
-      .then(({ data }) => {
-        if (data) setParticipantId(storedId)
-        setCheckingSession(false)
-      })
-  }, [room, roomLoading, roomCode])
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -57,60 +32,53 @@ export default function Room() {
     setJoiningLoading(true)
     setJoinError('')
 
-    const { data, error } = await supabase
-      .from('participants')
-      .insert({
-        room_id: room.id,
-        name: joinName.trim(),
-        is_moderator: false,
-        session_id: crypto.randomUUID(),
-      })
-      .select()
-      .single()
-
-    if (error || !data) {
-      setJoinError('No se pudo unir a la sala. Intenta de nuevo.')
+    try {
+      await join(joinName.trim())
+    } catch (cause) {
+      setJoinError(cause instanceof Error ? cause.message : 'No se pudo unir a la sala.')
+    } finally {
       setJoiningLoading(false)
-      return
     }
+  }
 
-    sessionStorage.setItem(`participant_${roomCode}`, data.id)
-    setParticipantId(data.id)
-    setJoiningLoading(false)
+  const runAction = async (action: () => Promise<unknown>) => {
+    setActionError('')
+    try {
+      await action()
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : 'No se pudo completar la operación.')
+    }
   }
 
   const handleVote = async (value: string) => {
-    if (!currentParticipant || !room) return
+    if (!currentParticipant || !room || !token) return
     if (room.status !== 'voting') return
-    // Toggle: clicking the selected card deselects it
     const newVote = currentParticipant.vote === value ? null : value
-    await submitVote(currentParticipant.id, newVote)
+    await runAction(() => api.vote(roomCode, token, newVote))
   }
 
-  const handleStartVoting = () => updateRoomStatus('voting')
-  const handleReveal = () => updateRoomStatus('revealed')
-
-  const handleReset = async () => {
-    await resetVotes()
-    await updateRoomStatus('voting')
-  }
+  const handleStartVoting = () => { if (token) void runAction(() => api.status(roomCode, token, 'voting')) }
+  const handleReveal = () => { if (token) void runAction(() => api.status(roomCode, token, 'revealed')) }
+  const handleReset = () => { if (token) void runAction(() => api.status(roomCode, token, 'voting')) }
 
   const handleLeave = async () => {
-    if (currentParticipant) {
-      await supabase.from('participants').delete().eq('id', currentParticipant.id)
-      sessionStorage.removeItem(`participant_${roomCode}`)
+    setActionError('')
+    try {
+      await leave()
+      navigate('/')
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : 'No se pudo salir de la sala.')
     }
-    navigate('/')
   }
 
   // ── Loading states ────────────────────────────────────────────────────────
-  if (roomLoading || checkingSession) {
+  if (roomLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="flex flex-col items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-2xl animate-pulse">🃏</div>
+          <div className="w-12 h-12 rounded-2xl border border-white/10 bg-white/5 flex items-center justify-center text-2xl animate-pulse">🃏</div>
           <div className="w-6 h-6 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin" />
-          <span className="text-emerald-300/60 text-sm">Cargando sala…</span>
+          <span className="text-slate-400 text-sm">Cargando sala…</span>
         </div>
       </div>
     )
@@ -120,13 +88,13 @@ export default function Room() {
     return (
       <div className="min-h-screen flex items-center justify-center p-4">
         <div className="text-center space-y-4 bg-white/5 border border-white/10 rounded-3xl p-10 backdrop-blur-md">
-          <p className="text-red-300 text-2xl font-bold">Sala no encontrada</p>
+          <p className="text-red-300 text-2xl font-bold">No se pudo cargar la sala</p>
           <p className="text-white/40 text-sm">
-            El código <span className="font-mono text-emerald-300">{roomCode}</span> no existe o expiró.
+            {roomError || 'Sala no encontrada.'}
           </p>
           <button
             onClick={() => navigate('/')}
-            className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white font-bold px-8 py-2.5 rounded-xl transition-all hover:shadow-lg hover:shadow-emerald-900/50"
+            className="rounded-xl bg-emerald-500 px-8 py-2.5 font-bold text-slate-950 transition-colors hover:bg-emerald-400"
           >
             Volver al inicio
           </button>
@@ -136,26 +104,37 @@ export default function Room() {
   }
 
   // ── Join modal (no participant yet) ───────────────────────────────────────
-  if (!currentParticipant && !checkingSession) {
+  if (token && !currentParticipant) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4">
+        <div className="w-6 h-6 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin" />
+        <p className="text-slate-400 text-sm">Conectando con la sala…</p>
+        <button onClick={() => navigate('/')} className="text-white/50 hover:text-white text-sm">Volver al inicio</button>
+      </div>
+    )
+  }
+
+  if (!currentParticipant) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4">
-        <div className="bg-white/5 backdrop-blur-md rounded-3xl p-8 w-full max-w-sm shadow-2xl border border-white/10">
+        <div className="bg-slate-800/50 backdrop-blur-md rounded-3xl p-8 w-full max-w-sm shadow-2xl shadow-black/20 border border-white/10">
           <div className="text-center mb-7">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 shadow-xl shadow-emerald-900/50 mb-4 text-3xl">🃏</div>
+            <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl border border-white/10 bg-white/5 mb-4 text-3xl">🃏</div>
             <h2 className="text-xl font-bold text-white">Unirse a la sala</h2>
-            <p className="text-emerald-300/60 text-sm mt-1">{room.name}</p>
+            <p className="text-slate-400 text-sm mt-1">{room.name}</p>
           </div>
           <form onSubmit={handleJoin} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-emerald-300/80 mb-2 uppercase tracking-widest">
+              <label htmlFor="room-join-name" className="block text-xs font-semibold text-slate-300 mb-2">
                 Tu nombre
               </label>
               <input
+                id="room-join-name"
                 type="text"
                 value={joinName}
                 onChange={(e) => setJoinName(e.target.value)}
                 placeholder="ej: María Torres"
-                className="w-full bg-white/5 text-white rounded-xl px-4 py-3 border border-white/10 focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400/40 focus:outline-none placeholder-white/20 transition-all"
+                className="w-full rounded-xl border border-slate-600/70 bg-slate-950/40 px-4 py-3 text-white placeholder-slate-500 transition-colors focus:border-emerald-400/70"
                 maxLength={40}
                 autoFocus
                 required
@@ -167,7 +146,7 @@ export default function Room() {
             <button
               type="submit"
               disabled={joiningLoading}
-              className="w-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:from-gray-600 disabled:to-gray-600 text-white font-bold py-3.5 rounded-xl transition-all hover:shadow-lg hover:shadow-emerald-900/50 hover:-translate-y-0.5 active:translate-y-0"
+              className="w-full rounded-xl bg-emerald-500 px-4 py-3.5 font-bold text-slate-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-600 disabled:text-slate-300"
             >
               {joiningLoading ? 'Uniéndose…' : '→ Unirse'}
             </button>
@@ -185,47 +164,58 @@ export default function Room() {
 
   // ── Main room UI ──────────────────────────────────────────────────────────
   const isModerator = currentParticipant?.is_moderator ?? false
+  const groupedSeats = participants.length > 8
 
   return (
     <div className="min-h-screen flex flex-col">
-      {/* Decorative blobs */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -top-32 -left-32 w-96 h-96 rounded-full bg-emerald-500/10 blur-3xl" />
-        <div className="absolute -bottom-32 -right-32 w-96 h-96 rounded-full bg-teal-400/10 blur-3xl" />
-      </div>
-
       {/* Header */}
-      <header className="relative bg-white/5 backdrop-blur-md border-b border-white/10 px-5 py-3 flex items-center justify-between flex-shrink-0">
-        <div className="min-w-0">
-          <h1 className="text-white font-bold text-base leading-tight truncate">{room.name}</h1>
-          <div className="flex items-center gap-2 text-xs mt-0.5">
-            <span className="text-white/40">Código:</span>
-            <span className="font-mono text-emerald-300 font-bold tracking-widest bg-emerald-900/40 px-2 py-0.5 rounded-md">{room.code}</span>
-            {isModerator && (
-              <span className="bg-gradient-to-r from-yellow-500 to-amber-500 text-white px-2 py-0.5 rounded-full text-xs font-bold shadow-sm">
-                👑 Moderador
-              </span>
-            )}
+      <header className="relative border-b border-white/10 bg-slate-950/30 px-4 py-3 backdrop-blur-md sm:px-7">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500">Planning Poker</p>
+            <h1 className="text-slate-100 font-bold text-base leading-tight truncate">{room.name}</h1>
+            <div className="flex flex-wrap items-center gap-2 text-xs mt-1.5">
+              <span className="text-slate-400">Código:</span>
+              <span className="font-mono text-emerald-300 font-bold tracking-widest bg-white/5 border border-white/10 px-2 py-0.5 rounded-md">{room.code}</span>
+              {isModerator && (
+                <span className="border border-amber-300/20 bg-amber-300/10 text-amber-200 px-2 py-0.5 rounded-full text-xs font-semibold">
+                  👑 Moderador
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-shrink-0 items-center gap-4">
+            <span className="hidden items-center gap-2 text-xs text-slate-400 sm:inline-flex">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              {room.status === 'waiting' ? 'En espera' : room.status === 'voting' ? 'Votación en curso' : 'Resultados'}
+            </span>
+            <button
+              onClick={handleLeave}
+              className="rounded-lg border border-white/10 px-3 py-2 text-sm text-slate-300 transition-colors hover:border-red-400/30 hover:bg-red-400/10 hover:text-red-300"
+            >
+              Salir
+            </button>
           </div>
         </div>
-        <button
-          onClick={handleLeave}
-          className="text-white/30 hover:text-red-400 text-sm transition-colors flex-shrink-0 ml-4 hover:bg-red-900/20 px-3 py-1.5 rounded-lg"
-        >
-          Salir
-        </button>
       </header>
+
+      {(!connected || actionError) && (
+        <div role="alert" className="relative text-center text-sm text-amber-200 bg-amber-900/40 px-4 py-2">
+          {actionError || 'Conexión interrumpida. Reconectando…'}
+        </div>
+      )}
 
       {/* Poker table area */}
       <div className="relative flex-1 flex items-center justify-center p-4 overflow-hidden">
         <div
           className="relative w-full max-w-3xl"
-          style={{ height: 'clamp(300px, 45vh, 480px)' }}
+          style={{ height: groupedSeats ? 'clamp(180px, 24vh, 240px)' : 'clamp(300px, 45vh, 480px)' }}
         >
           <PokerTable
             participants={participants}
             currentParticipantId={currentParticipant?.id ?? ''}
             roomStatus={room.status}
+            showSeats={!groupedSeats}
           />
           {/* Control panel overlay in the center */}
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
@@ -243,22 +233,40 @@ export default function Room() {
         </div>
       </div>
 
-      {/* Results panel */}
-      {room.status === 'revealed' && (
-        <div className="relative px-4 pb-4 flex-shrink-0">
-          <ResultsPanel participants={participants} />
-        </div>
-      )}
-
-      {/* Voting cards */}
       {room.status === 'voting' && (
-        <div className="relative pb-6 flex-shrink-0">
+        <div className="relative pb-8 flex-shrink-0">
           <VotingCards
-            currentVote={currentParticipant?.vote ?? null}
+            currentVote={currentParticipant.vote}
             onVote={handleVote}
           />
         </div>
       )}
+
+      {room.status === 'revealed' && (
+        <div className="relative mx-auto w-full max-w-3xl px-4 pb-6 flex-shrink-0">
+          <ResultsPanel participants={participants} />
+        </div>
+      )}
+
+      {groupedSeats && (
+        <section className="mx-auto w-full max-w-3xl px-4 pb-6">
+          <h2 className="mb-3 text-xs font-semibold uppercase tracking-widest text-slate-400">
+            Participantes <span className="ml-1 text-slate-500">{participants.length}/15</span>
+          </h2>
+          <div className="grid grid-cols-3 gap-x-2 gap-y-5 rounded-2xl border border-white/10 bg-slate-800/40 px-3 py-5 min-[400px]:grid-cols-4 sm:grid-cols-5">
+            {participants.map((participant) => (
+              <ParticipantSeat
+                key={participant.id}
+                participant={participant}
+                isCurrentUser={participant.id === currentParticipant.id}
+                roomStatus={room.status}
+                grouped
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
     </div>
   )
 }

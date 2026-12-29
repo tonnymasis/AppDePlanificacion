@@ -14,6 +14,11 @@ export interface Participant {
   name: string
   vote: string | null
   is_moderator: boolean
-  session_id: string
   created_at: string
+}
+
+export interface RoomSnapshot {
+  room: Room
+  participantId: string
+  participants: Participant[]
 }
